@@ -51,7 +51,7 @@ pub(crate) fn unpack(bytes: &[u8], d: u32, out: &mut [u16]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keccak::Shake128;
+    use crate::keccak::{Shake128, Xof};
 
     fn pseudorandom_bytes(len: usize, label: u8) -> Vec<u8> {
         let mut out = vec![0u8; len];

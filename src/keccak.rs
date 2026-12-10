@@ -61,14 +61,20 @@ fn keccak_f1600(a: &mut [u64; 25]) {
     }
 }
 
-pub(crate) struct Shake<const RATE: usize> {
+pub(crate) trait Xof {
+    fn digest(out: &mut [u8], inputs: &[&[u8]]);
+}
+
+pub(crate) struct Sponge<const RATE: usize, const PAD: u8> {
     state: [u64; 25],
     block: [u8; RATE],
     pos: usize,
 }
 
-pub(crate) type Shake128 = Shake<168>;
-pub(crate) type Shake256 = Shake<136>;
+pub(crate) type Shake128 = Sponge<168, 0x1f>;
+pub(crate) type Shake256 = Sponge<136, 0x1f>;
+#[cfg(test)]
+pub(crate) type Sha3_256 = Sponge<136, 0x06>;
 
 pub(crate) struct Reader<const RATE: usize> {
     state: [u64; 25],
@@ -76,7 +82,7 @@ pub(crate) struct Reader<const RATE: usize> {
     pos: usize,
 }
 
-impl<const RATE: usize> Shake<RATE> {
+impl<const RATE: usize, const PAD: u8> Sponge<RATE, PAD> {
     pub(crate) fn new() -> Self {
         Self {
             state: [0; 25],
@@ -107,7 +113,7 @@ impl<const RATE: usize> Shake<RATE> {
 
     pub(crate) fn finalize(mut self) -> Reader<RATE> {
         self.block[self.pos..].fill(0);
-        self.block[self.pos] ^= 0x1f;
+        self.block[self.pos] ^= PAD;
         self.block[RATE - 1] ^= 0x80;
         self.absorb_block();
         let mut reader = Reader {
@@ -119,12 +125,15 @@ impl<const RATE: usize> Shake<RATE> {
         reader
     }
 
-    pub(crate) fn digest(out: &mut [u8], inputs: &[&[u8]]) {
-        let mut shake = Self::new();
+}
+
+impl<const RATE: usize, const PAD: u8> Xof for Sponge<RATE, PAD> {
+    fn digest(out: &mut [u8], inputs: &[&[u8]]) {
+        let mut sponge = Self::new();
         for input in inputs {
-            shake.absorb(input);
+            sponge.absorb(input);
         }
-        shake.finalize().squeeze(out);
+        sponge.finalize().squeeze(out);
     }
 }
 
@@ -195,6 +204,16 @@ mod tests {
         let mut out = vec![0u8; 400];
         Shake256::digest(&mut out, &[&message()]);
         assert_eq!(out, hex(SHAKE256_300_400));
+    }
+
+    #[test]
+    fn sha3_256_empty_input() {
+        let mut out = [0u8; 32];
+        Sha3_256::digest(&mut out, &[]);
+        assert_eq!(
+            out.to_vec(),
+            hex("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a")
+        );
     }
 
     #[test]
