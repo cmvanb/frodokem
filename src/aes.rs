@@ -1,5 +1,7 @@
 pub(crate) type Block = [u8; 16];
 
+const BATCH: usize = if cfg!(target_feature = "avx2") { 16 } else { 1 };
+
 pub(crate) struct Aes128(soft::Aes);
 
 impl Aes128 {
@@ -8,7 +10,11 @@ impl Aes128 {
     }
 
     pub(crate) fn encrypt_blocks(&self, blocks: &mut [Block]) {
-        for block in blocks {
+        let mut chunks = blocks.chunks_exact_mut(BATCH);
+        for chunk in &mut chunks {
+            self.0.encrypt_many::<BATCH>(chunk.try_into().unwrap());
+        }
+        for block in chunks.into_remainder() {
             self.0.encrypt(block);
         }
     }
@@ -130,28 +136,38 @@ mod soft {
         }
 
         pub(crate) fn encrypt(&self, block: &mut Block) {
-            let mut state: [u32; 4] = core::array::from_fn(|c| {
-                u32::from_le_bytes(block[4 * c..4 * c + 4].try_into().unwrap())
-                    ^ self.round_keys[0][c]
+            self.encrypt_many::<1>(core::array::from_mut(block));
+        }
+
+        pub(crate) fn encrypt_many<const W: usize>(&self, blocks: &mut [Block; W]) {
+            let mut states: [[u32; 4]; W] = core::array::from_fn(|w| {
+                core::array::from_fn(|c| {
+                    u32::from_le_bytes(blocks[w][4 * c..4 * c + 4].try_into().unwrap())
+                        ^ self.round_keys[0][c]
+                })
             });
             for round_key in &self.round_keys[1..self.rounds] {
-                state = core::array::from_fn(|c| {
-                    T[byte(state[c], 0)]
-                        ^ T[byte(state[(c + 1) % 4], 1)].rotate_left(8)
-                        ^ T[byte(state[(c + 2) % 4], 2)].rotate_left(16)
-                        ^ T[byte(state[(c + 3) % 4], 3)].rotate_left(24)
-                        ^ round_key[c]
-                });
+                for state in &mut states {
+                    *state = core::array::from_fn(|c| {
+                        T[byte(state[c], 0)]
+                            ^ T[byte(state[(c + 1) % 4], 1)].rotate_left(8)
+                            ^ T[byte(state[(c + 2) % 4], 2)].rotate_left(16)
+                            ^ T[byte(state[(c + 3) % 4], 3)].rotate_left(24)
+                            ^ round_key[c]
+                    });
+                }
             }
             let last = &self.round_keys[self.rounds];
-            for c in 0..4 {
-                let column = u32::from_le_bytes([
-                    SBOX[byte(state[c], 0)],
-                    SBOX[byte(state[(c + 1) % 4], 1)],
-                    SBOX[byte(state[(c + 2) % 4], 2)],
-                    SBOX[byte(state[(c + 3) % 4], 3)],
-                ]) ^ last[c];
-                block[4 * c..4 * c + 4].copy_from_slice(&column.to_le_bytes());
+            for (state, block) in states.iter().zip(blocks.iter_mut()) {
+                for c in 0..4 {
+                    let column = u32::from_le_bytes([
+                        SBOX[byte(state[c], 0)],
+                        SBOX[byte(state[(c + 1) % 4], 1)],
+                        SBOX[byte(state[(c + 2) % 4], 2)],
+                        SBOX[byte(state[(c + 3) % 4], 3)],
+                    ]) ^ last[c];
+                    block[4 * c..4 * c + 4].copy_from_slice(&column.to_le_bytes());
+                }
             }
         }
     }
