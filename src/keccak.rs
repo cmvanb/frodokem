@@ -67,6 +67,149 @@ fn keccak_f1600(a: &mut [u64; 25]) {
     }
 }
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+pub(crate) fn shake128_x4(inputs: [&[u8]; 4], outputs: [&mut [u8]; 4]) {
+    for (input, output) in inputs.into_iter().zip(outputs) {
+        Shake128::digest(output, &[input]);
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+pub(crate) use x4::shake128_x4;
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[allow(unsafe_code)]
+mod x4 {
+    use super::ROUND_CONSTANTS;
+    use core::arch::x86_64::{
+        __m256i, _mm256_andnot_si256, _mm256_extract_epi64, _mm256_or_si256, _mm256_set_epi64x,
+        _mm256_set1_epi64x, _mm256_setzero_si256, _mm256_slli_epi64, _mm256_srli_epi64,
+        _mm256_xor_si256,
+    };
+
+    const RATE: usize = 168;
+    const RATE_LANES: usize = RATE / 8;
+
+    pub(crate) fn shake128_x4(inputs: [&[u8]; 4], outputs: [&mut [u8]; 4]) {
+        unsafe { shake128_x4_avx2(inputs, outputs) }
+    }
+
+    macro_rules! rotl {
+        ($x:expr, $n:literal) => {
+            _mm256_or_si256(
+                _mm256_slli_epi64::<$n>($x),
+                _mm256_srli_epi64::<{ 64 - $n }>($x),
+            )
+        };
+    }
+
+    macro_rules! rho_pi {
+        ($a:ident, $last:ident, $($pi:literal $rho:literal),*) => {
+            $(
+                let next = $a[$pi];
+                $a[$pi] = rotl!($last, $rho);
+                $last = next;
+            )*
+        };
+    }
+
+    #[target_feature(enable = "avx2")]
+    fn permute(a: &mut [__m256i; 25]) {
+        for rc in ROUND_CONSTANTS {
+            let mut c = [_mm256_setzero_si256(); 5];
+            for x in 0..5 {
+                c[x] = _mm256_xor_si256(
+                    _mm256_xor_si256(
+                        _mm256_xor_si256(a[x], a[x + 5]),
+                        _mm256_xor_si256(a[x + 10], a[x + 15]),
+                    ),
+                    a[x + 20],
+                );
+            }
+            for x in 0..5 {
+                let d = _mm256_xor_si256(c[(x + 4) % 5], rotl!(c[(x + 1) % 5], 1));
+                for y in 0..5 {
+                    a[5 * y + x] = _mm256_xor_si256(a[5 * y + x], d);
+                }
+            }
+            let mut last = a[1];
+            rho_pi!(a, last,
+                10 1, 7 3, 11 6, 17 10, 18 15, 3 21, 5 28, 16 36, 8 45, 21 55, 24 2, 4 14,
+                15 27, 23 41, 19 56, 13 8, 12 25, 2 43, 20 62, 14 18, 22 39, 9 61, 6 20, 1 44);
+            let _ = last;
+            for y in 0..5 {
+                let row = [
+                    a[5 * y],
+                    a[5 * y + 1],
+                    a[5 * y + 2],
+                    a[5 * y + 3],
+                    a[5 * y + 4],
+                ];
+                for x in 0..5 {
+                    a[5 * y + x] = _mm256_xor_si256(
+                        row[x],
+                        _mm256_andnot_si256(row[(x + 1) % 5], row[(x + 2) % 5]),
+                    );
+                }
+            }
+            a[0] = _mm256_xor_si256(a[0], _mm256_set1_epi64x(rc as i64));
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    fn lanes(value: __m256i) -> [u64; 4] {
+        [
+            _mm256_extract_epi64::<0>(value) as u64,
+            _mm256_extract_epi64::<1>(value) as u64,
+            _mm256_extract_epi64::<2>(value) as u64,
+            _mm256_extract_epi64::<3>(value) as u64,
+        ]
+    }
+
+    #[target_feature(enable = "avx2")]
+    fn shake128_x4_avx2(inputs: [&[u8]; 4], mut outputs: [&mut [u8]; 4]) {
+        let mut words = [[0u64; 4]; RATE_LANES];
+        for (w, input) in inputs.iter().enumerate() {
+            let mut block = [0u8; RATE];
+            block[..input.len()].copy_from_slice(input);
+            block[input.len()] ^= 0x1f;
+            block[RATE - 1] ^= 0x80;
+            for (word, bytes) in words.iter_mut().zip(block.chunks_exact(8)) {
+                word[w] = u64::from_le_bytes(bytes.try_into().unwrap());
+            }
+        }
+        let mut state = [_mm256_setzero_si256(); 25];
+        for (lane, word) in state.iter_mut().zip(words) {
+            *lane = _mm256_set_epi64x(
+                word[3] as i64,
+                word[2] as i64,
+                word[1] as i64,
+                word[0] as i64,
+            );
+        }
+        permute(&mut state);
+        let len = outputs[0].len();
+        let mut offset = 0;
+        loop {
+            let take = (len - offset).min(RATE);
+            let mut blocks = [[0u8; RATE]; 4];
+            for (i, lane) in state[..RATE_LANES].iter().enumerate() {
+                for (block, word) in blocks.iter_mut().zip(lanes(*lane)) {
+                    block[8 * i..8 * i + 8].copy_from_slice(&word.to_le_bytes());
+                }
+            }
+            for (output, block) in outputs.iter_mut().zip(&blocks) {
+                output[offset..offset + take].copy_from_slice(&block[..take]);
+            }
+            offset += take;
+            if offset == len {
+                break;
+            }
+            permute(&mut state);
+        }
+    }
+}
+
 pub(crate) trait Xof {
     fn digest(out: &mut [u8], inputs: &[&[u8]]);
 }
@@ -219,6 +362,25 @@ mod tests {
             out.to_vec(),
             hex("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a")
         );
+    }
+
+    #[test]
+    fn shake128_x4_matches_four_single_runs() {
+        for len in [1, 168, 1280, 1952, 2688] {
+            let inputs: [Vec<u8>; 4] =
+                core::array::from_fn(|w| (0..18).map(|i| (i * 7 + w) as u8).collect());
+            let mut outputs: [Vec<u8>; 4] = core::array::from_fn(|_| vec![0u8; len]);
+            let [o0, o1, o2, o3] = &mut outputs;
+            shake128_x4(
+                [&inputs[0], &inputs[1], &inputs[2], &inputs[3]],
+                [o0, o1, o2, o3],
+            );
+            for (input, output) in inputs.iter().zip(&outputs) {
+                let mut expected = vec![0u8; len];
+                Shake128::digest(&mut expected, &[input]);
+                assert_eq!(output, &expected, "len {len}");
+            }
+        }
     }
 
     #[test]

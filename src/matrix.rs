@@ -1,4 +1,6 @@
 use crate::aes::{Aes128, Block};
+use crate::keccak::shake128_x4;
+#[cfg(test)]
 use crate::keccak::{Shake128, Xof};
 
 pub(crate) const NBAR: usize = 8;
@@ -42,8 +44,8 @@ impl GenA for AesGen {
 }
 
 pub(crate) struct ShakeGen {
-    input: [u8; 18],
-    bytes: Vec<u8>,
+    inputs: [[u8; 18]; 4],
+    bytes: [Vec<u8>; 4],
 }
 
 impl GenA for ShakeGen {
@@ -51,18 +53,28 @@ impl GenA for ShakeGen {
         let mut input = [0u8; 18];
         input[2..].copy_from_slice(seed_a);
         Self {
-            input,
-            bytes: Vec::new(),
+            inputs: [input; 4],
+            bytes: Default::default(),
         }
     }
 
     fn rows(&mut self, first: usize, n: usize, out: &mut [u16]) {
-        self.bytes.resize(2 * n, 0);
-        for (i, row) in (first..).zip(out.chunks_exact_mut(n)) {
-            self.input[..2].copy_from_slice(&(i as u16).to_le_bytes());
-            Shake128::digest(&mut self.bytes, &[&self.input]);
-            for (value, pair) in row.iter_mut().zip(self.bytes.chunks_exact(2)) {
-                *value = u16::from_le_bytes([pair[0], pair[1]]);
+        for bytes in &mut self.bytes {
+            bytes.resize(2 * n, 0);
+        }
+        for (group, rows) in out.chunks_mut(4 * n).enumerate() {
+            let count = rows.len() / n;
+            for (w, input) in self.inputs.iter_mut().enumerate() {
+                let i = first + 4 * group + w.min(count - 1);
+                input[..2].copy_from_slice(&(i as u16).to_le_bytes());
+            }
+            let [b0, b1, b2, b3] = &mut self.bytes;
+            let [i0, i1, i2, i3] = &self.inputs;
+            shake128_x4([i0, i1, i2, i3], [b0, b1, b2, b3]);
+            for (row, bytes) in rows.chunks_exact_mut(n).zip(&self.bytes) {
+                for (value, pair) in row.iter_mut().zip(bytes.chunks_exact(2)) {
+                    *value = u16::from_le_bytes([pair[0], pair[1]]);
+                }
             }
         }
     }
