@@ -19,6 +19,8 @@ mod oracle;
 mod rejection;
 #[cfg(test)]
 mod testutil;
+#[cfg(test)]
+mod timing;
 
 pub trait RandomSource {
     fn fill(&mut self, dest: &mut [u8]) -> Result<(), RandomError>;
