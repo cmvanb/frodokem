@@ -1,9 +1,7 @@
 use crate::ct::{equal_mask, select, wipe};
 use crate::encoding::{decode, encode, pack, unpack};
 use crate::keccak::Xof;
-use crate::matrix::{
-    GenA, NBAR, mul_add_as_plus_e, mul_add_sa_plus_e, mul_add_sb_plus_e, mul_bs,
-};
+use crate::matrix::{GenA, NBAR, mul_add_as_plus_e, mul_add_sa_plus_e, mul_add_sb_plus_e, mul_bs};
 use crate::params::{LEN_A, Params};
 use crate::sample::sample;
 
@@ -26,13 +24,7 @@ fn generator<P: Params>(seed_a: &[u8]) -> P::Gen {
     P::Gen::new(seed_a.try_into().unwrap())
 }
 
-pub(crate) fn keypair<P: Params>(
-    s: &[u8],
-    seed_se: &[u8],
-    z: &[u8],
-    pk: &mut [u8],
-    sk: &mut [u8],
-) {
+pub(crate) fn keypair<P: Params>(s: &[u8], seed_se: &[u8], z: &[u8], pk: &mut [u8], sk: &mut [u8]) {
     let n_nbar = P::N * NBAR;
     let (seed_a, pk_b) = pk.split_at_mut(LEN_A);
     P::Xof::digest(seed_a, &[z]);

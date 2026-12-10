@@ -55,4 +55,15 @@ fn boxed<const N: usize>(bytes: &[u8]) -> Result<Box<[u8; N]>, LengthError> {
     Ok(out)
 }
 
+parameter_set!(salted frodo640_aes, Frodo640Aes);
 parameter_set!(salted frodo640_shake, Frodo640Shake);
+parameter_set!(salted frodo976_aes, Frodo976Aes);
+parameter_set!(salted frodo976_shake, Frodo976Shake);
+parameter_set!(salted frodo1344_aes, Frodo1344Aes);
+parameter_set!(salted frodo1344_shake, Frodo1344Shake);
+parameter_set!(ephemeral efrodo640_aes, EFrodo640Aes);
+parameter_set!(ephemeral efrodo640_shake, EFrodo640Shake);
+parameter_set!(ephemeral efrodo976_aes, EFrodo976Aes);
+parameter_set!(ephemeral efrodo976_shake, EFrodo976Shake);
+parameter_set!(ephemeral efrodo1344_aes, EFrodo1344Aes);
+parameter_set!(ephemeral efrodo1344_shake, EFrodo1344Shake);

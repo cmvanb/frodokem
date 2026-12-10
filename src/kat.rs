@@ -174,7 +174,20 @@ macro_rules! kat {
     };
 }
 
-kat!(frodo640_shake);
+kat!(
+    frodo640_aes,
+    frodo640_shake,
+    frodo976_aes,
+    frodo976_shake,
+    frodo1344_aes,
+    frodo1344_shake,
+    efrodo640_aes,
+    efrodo640_shake,
+    efrodo976_aes,
+    efrodo976_shake,
+    efrodo1344_aes,
+    efrodo1344_shake,
+);
 
 #[test]
 fn drbg_regenerates_every_kat_seed() {
