@@ -27,8 +27,10 @@ impl Aes128 {
 pub(crate) use ni::Aes128;
 
 #[cfg(all(target_arch = "x86_64", target_feature = "aes"))]
-#[allow(unsafe_code)]
 mod ni {
+    #![allow(unsafe_code)]
+    #![cfg_attr(all(target_feature = "vaes", not(test)), allow(dead_code))]
+
     use super::{Block, soft};
     use core::arch::x86_64::{
         __m128i, _mm_aesenc_si128, _mm_aesenclast_si128, _mm_cvtsi128_si64, _mm_set_epi32,
@@ -51,6 +53,73 @@ mod ni {
 
         pub(crate) fn encrypt_blocks(&self, blocks: &mut [Block]) {
             unsafe { encrypt_blocks(&self.round_keys, blocks) }
+        }
+
+        #[cfg(target_feature = "vaes")]
+        pub(crate) fn matrix_rows(&self, first: usize, n: usize, out: &mut [u16]) {
+            unsafe { vaes::matrix_rows(&self.round_keys, first, n, out) }
+        }
+    }
+
+    #[cfg(target_feature = "vaes")]
+    mod vaes {
+        use core::arch::x86_64::{
+            __m256i, _mm_set_epi32, _mm256_aesenc_epi128, _mm256_aesenclast_epi128,
+            _mm256_broadcastsi128_si256, _mm256_set_epi16, _mm256_storeu_si256, _mm256_xor_si256,
+        };
+
+        const WIDE: usize = 8;
+        const LANES: usize = 16;
+
+        #[target_feature(enable = "aes,avx2,vaes")]
+        fn counters(i: usize, j: usize) -> __m256i {
+            let (i, j) = (i as i16, j as i16);
+            _mm256_set_epi16(0, 0, 0, 0, 0, 0, j + 8, i, 0, 0, 0, 0, 0, 0, j, i)
+        }
+
+        #[target_feature(enable = "aes,avx2,vaes")]
+        fn store(value: __m256i, out: &mut [u16; LANES]) {
+            unsafe { _mm256_storeu_si256(out.as_mut_ptr().cast(), value) }
+        }
+
+        #[target_feature(enable = "aes,avx2,vaes")]
+        fn encrypt<const N: usize>(keys: &[__m256i; 11], mut state: [__m256i; N]) -> [__m256i; N] {
+            for lane in &mut state {
+                *lane = _mm256_xor_si256(*lane, keys[0]);
+            }
+            for key in &keys[1..10] {
+                for lane in &mut state {
+                    *lane = _mm256_aesenc_epi128(*lane, *key);
+                }
+            }
+            state.map(|lane| _mm256_aesenclast_epi128(lane, keys[10]))
+        }
+
+        #[target_feature(enable = "aes,avx2,vaes")]
+        pub(super) fn matrix_rows(words: &[[u32; 4]; 11], first: usize, n: usize, out: &mut [u16]) {
+            let keys: [__m256i; 11] = core::array::from_fn(|i| {
+                let [a, b, c, d] = words[i].map(|w| w as i32);
+                _mm256_broadcastsi128_si256(_mm_set_epi32(d, c, b, a))
+            });
+            for (r, row) in out.chunks_exact_mut(n).enumerate() {
+                let i = first + r;
+                let mut wide = row.chunks_exact_mut(WIDE * LANES);
+                for (c, chunk) in (&mut wide).enumerate() {
+                    let base = c * WIDE * LANES;
+                    let state = encrypt(
+                        &keys,
+                        core::array::from_fn::<_, WIDE, _>(|w| counters(i, base + w * LANES)),
+                    );
+                    for (value, lanes) in state.into_iter().zip(chunk.chunks_exact_mut(LANES)) {
+                        store(value, lanes.try_into().unwrap());
+                    }
+                }
+                let done = n - wide.into_remainder().len();
+                for (c, lanes) in row[done..].chunks_exact_mut(LANES).enumerate() {
+                    let [value] = encrypt(&keys, [counters(i, done + c * LANES)]);
+                    store(value, lanes.try_into().unwrap());
+                }
+            }
         }
     }
 

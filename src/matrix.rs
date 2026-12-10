@@ -13,6 +13,14 @@ pub(crate) trait GenA {
 
 pub(crate) struct AesGen {
     aes: Aes128,
+    #[cfg_attr(
+        all(
+            target_arch = "x86_64",
+            target_feature = "aes",
+            target_feature = "vaes"
+        ),
+        allow(dead_code)
+    )]
     blocks: Vec<Block>,
 }
 
@@ -24,6 +32,20 @@ impl GenA for AesGen {
         }
     }
 
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "aes",
+        target_feature = "vaes"
+    ))]
+    fn rows(&mut self, first: usize, n: usize, out: &mut [u16]) {
+        self.aes.matrix_rows(first, n, out);
+    }
+
+    #[cfg(not(all(
+        target_arch = "x86_64",
+        target_feature = "aes",
+        target_feature = "vaes"
+    )))]
     fn rows(&mut self, first: usize, n: usize, out: &mut [u16]) {
         self.blocks.clear();
         for i in first..first + out.len() / n {
