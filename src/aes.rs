@@ -1,5 +1,19 @@
 pub(crate) type Block = [u8; 16];
 
+pub(crate) struct Aes128(soft::Aes);
+
+impl Aes128 {
+    pub(crate) fn new(key: &[u8; 16]) -> Self {
+        Self(soft::Aes::new_128(key))
+    }
+
+    pub(crate) fn encrypt_blocks(&self, blocks: &mut [Block]) {
+        for block in blocks {
+            self.0.encrypt(block);
+        }
+    }
+}
+
 mod soft {
     use super::Block;
 
@@ -140,6 +154,30 @@ mod tests {
         let mut block: Block = hex(PLAINTEXT).try_into().unwrap();
         soft::Aes::new_128(&key).encrypt(&mut block);
         assert_eq!(block.to_vec(), hex("69c4e0d86a7b0430d8cdb78070b4c55a"));
+    }
+
+    #[test]
+    fn aes128_matches_fips197_c1() {
+        let key: [u8; 16] = hex("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
+        let mut blocks: [Block; 1] = [hex(PLAINTEXT).try_into().unwrap()];
+        Aes128::new(&key).encrypt_blocks(&mut blocks);
+        assert_eq!(blocks[0].to_vec(), hex("69c4e0d86a7b0430d8cdb78070b4c55a"));
+    }
+
+    #[test]
+    fn aes128_batches_match_single_blocks() {
+        let key: [u8; 16] = core::array::from_fn(|i| (7 * i + 3) as u8);
+        let blocks: Vec<Block> = (0..19u8)
+            .map(|n| core::array::from_fn(|i| n.wrapping_mul(31) ^ i as u8))
+            .collect();
+        let mut batched = blocks.clone();
+        Aes128::new(&key).encrypt_blocks(&mut batched);
+        let reference = soft::Aes::new_128(&key);
+        for (block, got) in blocks.iter().zip(&batched) {
+            let mut expected = *block;
+            reference.encrypt(&mut expected);
+            assert_eq!(got, &expected);
+        }
     }
 
     #[test]
