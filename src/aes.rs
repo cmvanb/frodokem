@@ -14,6 +14,20 @@ impl Aes128 {
     }
 }
 
+#[cfg(test)]
+pub(crate) struct Aes256(soft::Aes);
+
+#[cfg(test)]
+impl Aes256 {
+    pub(crate) fn new(key: &[u8; 32]) -> Self {
+        Self(soft::Aes::new_256(key))
+    }
+
+    pub(crate) fn encrypt(&self, block: &mut Block) {
+        self.0.encrypt(block);
+    }
+}
+
 mod soft {
     use super::Block;
 
