@@ -14,6 +14,8 @@ mod sample;
 #[cfg(test)]
 mod kat;
 #[cfg(test)]
+mod oracle;
+#[cfg(test)]
 mod rejection;
 #[cfg(test)]
 mod testutil;
