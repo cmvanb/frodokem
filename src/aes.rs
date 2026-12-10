@@ -66,12 +66,25 @@ mod soft {
 
     const SBOX: [u8; 256] = sbox();
 
+    const fn t_table() -> [u32; 256] {
+        let mut table = [0u32; 256];
+        let mut x = 0;
+        while x < 256 {
+            let s = SBOX[x];
+            table[x] = u32::from_le_bytes([gf_mul(s, 2), s, s, gf_mul(s, 3)]);
+            x += 1;
+        }
+        table
+    }
+
+    const T: [u32; 256] = t_table();
+
     fn xtime(a: u8) -> u8 {
         (a << 1) ^ ((a >> 7) * 0x1b)
     }
 
     pub(crate) struct Aes {
-        round_keys: [Block; 15],
+        round_keys: [[u32; 4]; 15],
         rounds: usize,
     }
 
@@ -107,51 +120,44 @@ mod soft {
                     words[i][j] = words[i - nk][j] ^ temp[j];
                 }
             }
-            let mut round_keys = [[0u8; 16]; 15];
+            let mut round_keys = [[0u32; 4]; 15];
             for (round_key, chunk) in round_keys.iter_mut().zip(words[..total].chunks_exact(4)) {
-                for (dst, word) in round_key.chunks_exact_mut(4).zip(chunk) {
-                    dst.copy_from_slice(word);
+                for (dst, word) in round_key.iter_mut().zip(chunk) {
+                    *dst = u32::from_le_bytes(*word);
                 }
             }
             Self { round_keys, rounds }
         }
 
         pub(crate) fn encrypt(&self, block: &mut Block) {
-            add_round_key(block, &self.round_keys[0]);
+            let mut state: [u32; 4] = core::array::from_fn(|c| {
+                u32::from_le_bytes(block[4 * c..4 * c + 4].try_into().unwrap())
+                    ^ self.round_keys[0][c]
+            });
             for round_key in &self.round_keys[1..self.rounds] {
-                sub_bytes_shift_rows(block);
-                mix_columns(block);
-                add_round_key(block, round_key);
+                state = core::array::from_fn(|c| {
+                    T[byte(state[c], 0)]
+                        ^ T[byte(state[(c + 1) % 4], 1)].rotate_left(8)
+                        ^ T[byte(state[(c + 2) % 4], 2)].rotate_left(16)
+                        ^ T[byte(state[(c + 3) % 4], 3)].rotate_left(24)
+                        ^ round_key[c]
+                });
             }
-            sub_bytes_shift_rows(block);
-            add_round_key(block, &self.round_keys[self.rounds]);
-        }
-    }
-
-    fn add_round_key(block: &mut Block, round_key: &Block) {
-        for (b, k) in block.iter_mut().zip(round_key) {
-            *b ^= k;
-        }
-    }
-
-    fn sub_bytes_shift_rows(block: &mut Block) {
-        let old = *block;
-        for column in 0..4 {
-            for row in 0..4 {
-                block[row + 4 * column] = SBOX[old[row + 4 * ((column + row) % 4)] as usize];
+            let last = &self.round_keys[self.rounds];
+            for c in 0..4 {
+                let column = u32::from_le_bytes([
+                    SBOX[byte(state[c], 0)],
+                    SBOX[byte(state[(c + 1) % 4], 1)],
+                    SBOX[byte(state[(c + 2) % 4], 2)],
+                    SBOX[byte(state[(c + 3) % 4], 3)],
+                ]) ^ last[c];
+                block[4 * c..4 * c + 4].copy_from_slice(&column.to_le_bytes());
             }
         }
     }
 
-    fn mix_columns(block: &mut Block) {
-        for column in block.chunks_exact_mut(4) {
-            let [a0, a1, a2, a3] = [column[0], column[1], column[2], column[3]];
-            let all = a0 ^ a1 ^ a2 ^ a3;
-            column[0] ^= all ^ xtime(a0 ^ a1);
-            column[1] ^= all ^ xtime(a1 ^ a2);
-            column[2] ^= all ^ xtime(a2 ^ a3);
-            column[3] ^= all ^ xtime(a3 ^ a0);
-        }
+    fn byte(word: u32, index: u32) -> usize {
+        (word >> (8 * index)) as u8 as usize
     }
 }
 
