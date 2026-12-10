@@ -2,6 +2,8 @@
 
 mod aes;
 mod keccak;
+mod params;
+mod sample;
 
 #[cfg(test)]
 mod kat;
