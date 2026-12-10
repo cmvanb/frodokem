@@ -21,6 +21,8 @@ mod rejection;
 mod testutil;
 #[cfg(test)]
 mod timing;
+#[cfg(test)]
+mod unsafe_budget;
 
 pub trait RandomSource {
     fn fill(&mut self, dest: &mut [u8]) -> Result<(), RandomError>;
