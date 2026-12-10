@@ -4,6 +4,7 @@ mod aes;
 mod ct;
 mod encoding;
 mod keccak;
+mod matrix;
 mod params;
 mod sample;
 
