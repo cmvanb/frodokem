@@ -42,7 +42,9 @@ mod tests {
 
     #[test]
     fn frodo640_distribution_matches_paper_table_3() {
-        let table = [9288, 8720, 7216, 5264, 3384, 1918, 958, 422, 164, 56, 17, 4, 1];
+        let table = [
+            9288, 8720, 7216, 5264, 3384, 1918, 958, 422, 164, 56, 17, 4, 1,
+        ];
         assert_eq!(histogram(&CDF_640), expected(&table));
     }
 

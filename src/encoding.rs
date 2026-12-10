@@ -100,11 +100,16 @@ mod tests {
                 let mut m = [0u16; 64];
                 encode(&mu, b, d, &mut m);
                 let center = m[0] as i32;
-                for (error, expected) in [(-bound, k), (bound - 1, k), (bound, (k + 1) % (1 << b))] {
+                for (error, expected) in [(-bound, k), (bound - 1, k), (bound, (k + 1) % (1 << b))]
+                {
                     m[0] = (center + error).rem_euclid(modulus) as u16;
                     let mut decoded = vec![0u8; 8 * b];
                     decode(&m, b, d, &mut decoded);
-                    assert_eq!(decoded[0] & ((1 << b) - 1), expected, "B = {b} k = {k} e = {error}");
+                    assert_eq!(
+                        decoded[0] & ((1 << b) - 1),
+                        expected,
+                        "B = {b} k = {k} e = {error}"
+                    );
                 }
             }
         }

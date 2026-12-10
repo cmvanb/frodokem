@@ -80,18 +80,54 @@ pub(crate) fn vectors(fixture: &str) -> Vec<Vector> {
 }
 
 pub(crate) const FIXTURES: [(&str, &str); 12] = [
-    ("frodo640_aes", include_str!("../testdata/kat/frodo640_aes.txt")),
-    ("frodo640_shake", include_str!("../testdata/kat/frodo640_shake.txt")),
-    ("frodo976_aes", include_str!("../testdata/kat/frodo976_aes.txt")),
-    ("frodo976_shake", include_str!("../testdata/kat/frodo976_shake.txt")),
-    ("frodo1344_aes", include_str!("../testdata/kat/frodo1344_aes.txt")),
-    ("frodo1344_shake", include_str!("../testdata/kat/frodo1344_shake.txt")),
-    ("efrodo640_aes", include_str!("../testdata/kat/efrodo640_aes.txt")),
-    ("efrodo640_shake", include_str!("../testdata/kat/efrodo640_shake.txt")),
-    ("efrodo976_aes", include_str!("../testdata/kat/efrodo976_aes.txt")),
-    ("efrodo976_shake", include_str!("../testdata/kat/efrodo976_shake.txt")),
-    ("efrodo1344_aes", include_str!("../testdata/kat/efrodo1344_aes.txt")),
-    ("efrodo1344_shake", include_str!("../testdata/kat/efrodo1344_shake.txt")),
+    (
+        "frodo640_aes",
+        include_str!("../testdata/kat/frodo640_aes.txt"),
+    ),
+    (
+        "frodo640_shake",
+        include_str!("../testdata/kat/frodo640_shake.txt"),
+    ),
+    (
+        "frodo976_aes",
+        include_str!("../testdata/kat/frodo976_aes.txt"),
+    ),
+    (
+        "frodo976_shake",
+        include_str!("../testdata/kat/frodo976_shake.txt"),
+    ),
+    (
+        "frodo1344_aes",
+        include_str!("../testdata/kat/frodo1344_aes.txt"),
+    ),
+    (
+        "frodo1344_shake",
+        include_str!("../testdata/kat/frodo1344_shake.txt"),
+    ),
+    (
+        "efrodo640_aes",
+        include_str!("../testdata/kat/efrodo640_aes.txt"),
+    ),
+    (
+        "efrodo640_shake",
+        include_str!("../testdata/kat/efrodo640_shake.txt"),
+    ),
+    (
+        "efrodo976_aes",
+        include_str!("../testdata/kat/efrodo976_aes.txt"),
+    ),
+    (
+        "efrodo976_shake",
+        include_str!("../testdata/kat/efrodo976_shake.txt"),
+    ),
+    (
+        "efrodo1344_aes",
+        include_str!("../testdata/kat/efrodo1344_aes.txt"),
+    ),
+    (
+        "efrodo1344_shake",
+        include_str!("../testdata/kat/efrodo1344_shake.txt"),
+    ),
 ];
 
 #[test]

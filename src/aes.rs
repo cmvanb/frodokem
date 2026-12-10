@@ -196,10 +196,9 @@ mod tests {
 
     #[test]
     fn soft_aes256_matches_fips197_c3() {
-        let key: [u8; 32] =
-            hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-                .try_into()
-                .unwrap();
+        let key: [u8; 32] = hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+            .try_into()
+            .unwrap();
         let mut block: Block = hex(PLAINTEXT).try_into().unwrap();
         soft::Aes::new_256(&key).encrypt(&mut block);
         assert_eq!(block.to_vec(), hex("8ea2b7ca516745bfeafc49904b496089"));

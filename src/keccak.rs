@@ -52,7 +52,13 @@ fn keccak_f1600(a: &mut [u64; 25]) {
             last = next;
         }
         for y in 0..5 {
-            let row = [a[5 * y], a[5 * y + 1], a[5 * y + 2], a[5 * y + 3], a[5 * y + 4]];
+            let row = [
+                a[5 * y],
+                a[5 * y + 1],
+                a[5 * y + 2],
+                a[5 * y + 3],
+                a[5 * y + 4],
+            ];
             for x in 0..5 {
                 a[5 * y + x] = row[x] ^ (!row[(x + 1) % 5] & row[(x + 2) % 5]);
             }
@@ -124,7 +130,6 @@ impl<const RATE: usize, const PAD: u8> Sponge<RATE, PAD> {
         reader.serialize();
         reader
     }
-
 }
 
 impl<const RATE: usize, const PAD: u8> Xof for Sponge<RATE, PAD> {
