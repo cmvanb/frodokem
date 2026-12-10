@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod aes;
+mod encoding;
 mod keccak;
 mod params;
 mod sample;
