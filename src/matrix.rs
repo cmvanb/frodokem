@@ -108,13 +108,10 @@ pub(crate) fn mul_add_sa_plus_e<G: GenA>(
     for first in (0..n).step_by(ROWS) {
         generator.rows(first, n, &mut a);
         for (out_row, s_row) in out.chunks_exact_mut(n).zip(s.chunks_exact(n)) {
-            let coefficients = &s_row[first..first + ROWS];
-            for (q, o) in out_row.iter_mut().enumerate() {
-                let mut sum = *o;
-                for (p, &coefficient) in coefficients.iter().enumerate() {
-                    sum = sum.wrapping_add(coefficient.wrapping_mul(a[p * n + q]));
+            for (a_row, &coefficient) in a.chunks_exact(n).zip(&s_row[first..first + ROWS]) {
+                for (o, &value) in out_row.iter_mut().zip(a_row) {
+                    *o = o.wrapping_add(coefficient.wrapping_mul(value));
                 }
-                *o = sum;
             }
         }
     }
