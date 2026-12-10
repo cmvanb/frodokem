@@ -46,7 +46,10 @@ macro_rules! bench {
 }
 
 fn main() {
-    let filter = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+    let filter = std::env::args()
+        .skip(1)
+        .find(|a| !a.starts_with('-'))
+        .unwrap_or_default();
     bench!(
         filter.as_str(),
         frodo640_aes,
