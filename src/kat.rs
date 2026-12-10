@@ -130,6 +130,52 @@ pub(crate) const FIXTURES: [(&str, &str); 12] = [
     ),
 ];
 
+impl crate::RandomSource for Drbg {
+    fn fill(&mut self, dest: &mut [u8]) -> Result<(), crate::RandomError> {
+        Drbg::fill(self, dest);
+        Ok(())
+    }
+}
+
+fn sha3(bytes: &[u8]) -> [u8; 32] {
+    use crate::keccak::{Sha3_256, Xof};
+    let mut out = [0u8; 32];
+    Sha3_256::digest(&mut out, &[bytes]);
+    out
+}
+
+fn fixture(name: &str) -> &'static str {
+    FIXTURES
+        .iter()
+        .find(|(fixture, _)| *fixture == name)
+        .expect("fixture")
+        .1
+}
+
+macro_rules! kat {
+    ($($module:ident),* $(,)?) => {
+        $(
+            #[test]
+            fn $module() {
+                use crate::$module::{decapsulate, encapsulate, keypair};
+                for v in vectors(fixture(stringify!($module))) {
+                    let mut drbg = Drbg::new(&v.seed);
+                    let (pk, sk) = keypair(&mut drbg).unwrap();
+                    assert_eq!(sha3(pk.as_bytes()), v.pk, "pk, count {}", v.count);
+                    assert_eq!(sha3(sk.as_bytes()), v.sk, "sk, count {}", v.count);
+                    let (ct, ss) = encapsulate(&pk, &mut drbg).unwrap();
+                    assert_eq!(sha3(ct.as_bytes()), v.ct, "ct, count {}", v.count);
+                    assert_eq!(ss.as_bytes(), &v.ss[..], "ss, count {}", v.count);
+                    let decapsulated = decapsulate(&sk, &ct);
+                    assert_eq!(decapsulated.as_bytes(), ss.as_bytes(), "decaps, count {}", v.count);
+                }
+            }
+        )*
+    };
+}
+
+kat!(frodo640_shake);
+
 #[test]
 fn drbg_regenerates_every_kat_seed() {
     for (name, fixture) in FIXTURES {
