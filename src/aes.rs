@@ -1,9 +1,12 @@
 pub(crate) type Block = [u8; 16];
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "aes")))]
 const BATCH: usize = if cfg!(target_feature = "avx2") { 16 } else { 1 };
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "aes")))]
 pub(crate) struct Aes128(soft::Aes);
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "aes")))]
 impl Aes128 {
     pub(crate) fn new(key: &[u8; 16]) -> Self {
         Self(soft::Aes::new_128(key))
@@ -16,6 +19,85 @@ impl Aes128 {
         }
         for block in chunks.into_remainder() {
             self.0.encrypt(block);
+        }
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "aes"))]
+pub(crate) use ni::Aes128;
+
+#[cfg(all(target_arch = "x86_64", target_feature = "aes"))]
+#[allow(unsafe_code)]
+mod ni {
+    use super::{Block, soft};
+    use core::arch::x86_64::{
+        __m128i, _mm_aesenc_si128, _mm_aesenclast_si128, _mm_cvtsi128_si64, _mm_set_epi32,
+        _mm_set_epi64x, _mm_unpackhi_epi64, _mm_xor_si128,
+    };
+
+    const LANES: usize = 8;
+
+    pub(crate) struct Aes128 {
+        round_keys: [[u32; 4]; 11],
+    }
+
+    impl Aes128 {
+        pub(crate) fn new(key: &[u8; 16]) -> Self {
+            let schedule = soft::Aes::new_128(key);
+            Self {
+                round_keys: core::array::from_fn(|i| schedule.round_key_words()[i]),
+            }
+        }
+
+        pub(crate) fn encrypt_blocks(&self, blocks: &mut [Block]) {
+            unsafe { encrypt_blocks(&self.round_keys, blocks) }
+        }
+    }
+
+    #[target_feature(enable = "aes,sse2")]
+    fn load(block: &Block) -> __m128i {
+        let (lo, hi) = block.split_at(8);
+        _mm_set_epi64x(
+            i64::from_le_bytes(hi.try_into().unwrap()),
+            i64::from_le_bytes(lo.try_into().unwrap()),
+        )
+    }
+
+    #[target_feature(enable = "aes,sse2")]
+    fn store(value: __m128i, block: &mut Block) {
+        let lo = _mm_cvtsi128_si64(value);
+        let hi = _mm_cvtsi128_si64(_mm_unpackhi_epi64(value, value));
+        block[..8].copy_from_slice(&lo.to_le_bytes());
+        block[8..].copy_from_slice(&hi.to_le_bytes());
+    }
+
+    #[target_feature(enable = "aes,sse2")]
+    fn encrypt_blocks(words: &[[u32; 4]; 11], blocks: &mut [Block]) {
+        let keys: [__m128i; 11] = core::array::from_fn(|i| {
+            let [a, b, c, d] = words[i].map(|w| w as i32);
+            _mm_set_epi32(d, c, b, a)
+        });
+        let mut chunks = blocks.chunks_exact_mut(LANES);
+        for chunk in &mut chunks {
+            let mut state = [keys[0]; LANES];
+            for (lane, block) in state.iter_mut().zip(chunk.iter()) {
+                *lane = _mm_xor_si128(load(block), keys[0]);
+            }
+            for key in &keys[1..10] {
+                for lane in &mut state {
+                    *lane = _mm_aesenc_si128(*lane, *key);
+                }
+            }
+            for (lane, block) in state.iter().zip(chunk.iter_mut()) {
+                store(_mm_aesenclast_si128(*lane, keys[10]), block);
+            }
+        }
+        for block in chunks.into_remainder() {
+            let mut lane = _mm_xor_si128(load(block), keys[0]);
+            for key in &keys[1..10] {
+                lane = _mm_aesenc_si128(lane, *key);
+            }
+            store(_mm_aesenclast_si128(lane, keys[10]), block);
         }
     }
 }
@@ -35,6 +117,11 @@ impl Aes256 {
 }
 
 mod soft {
+    #![cfg_attr(
+        all(target_arch = "x86_64", target_feature = "aes", not(test)),
+        allow(dead_code)
+    )]
+
     use super::Block;
 
     const fn gf_mul(mut a: u8, mut b: u8) -> u8 {
@@ -133,6 +220,11 @@ mod soft {
                 }
             }
             Self { round_keys, rounds }
+        }
+
+        #[cfg(all(target_arch = "x86_64", target_feature = "aes"))]
+        pub(crate) fn round_key_words(&self) -> &[[u32; 4]] {
+            &self.round_keys[..=self.rounds]
         }
 
         pub(crate) fn encrypt(&self, block: &mut Block) {

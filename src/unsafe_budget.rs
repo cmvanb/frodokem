@@ -1,4 +1,4 @@
-const BUDGET: &[(&str, usize)] = &[];
+const BUDGET: &[(&str, usize)] = &[("aes.rs", 2)];
 
 fn unsafe_sites(text: &str) -> usize {
     ["unsafe {", "unsafe fn", "unsafe impl", "allow(unsafe_code)"]
