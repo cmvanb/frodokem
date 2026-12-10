@@ -14,6 +14,8 @@ mod sample;
 #[cfg(test)]
 mod kat;
 #[cfg(test)]
+mod rejection;
+#[cfg(test)]
 mod testutil;
 
 pub trait RandomSource {
